@@ -31,5 +31,6 @@ ut/
 !.clang-format
 !.clang-tidy
 !.gitignore
+!.gitmodules
 !*.pdf
 !makefile

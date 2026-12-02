@@ -1,0 +1,3 @@
+[submodule "学习笔记/工程构建/cmake/ImageLite-CMake"]
+	path = 学习笔记/工程构建/cmake/ImageLite-CMake
+	url = git@github.com:yzm-dev/ImageLite-CMake.git

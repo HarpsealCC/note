@@ -41,3 +41,9 @@ sudo apt update
 ```
 sudo apt install cmake
 ```
+
+## 课程
+参考B站的Cmake课程[<<使用CMake构建高级C++项目（中文语音）>>](https://www.bilibili.com/video/BV1E52bBbEFp?t=1.6)进行学习
+有大佬整理的[git仓库](https://github.com/yzm-dev/ImageLite-CMake)可以进行模拟实践
+
+
