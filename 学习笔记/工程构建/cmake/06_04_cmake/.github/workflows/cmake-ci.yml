@@ -1,0 +1,46 @@
+# 示例 workflow：GitHub 只会执行仓库根目录 .github/workflows/ 下的文件。
+# 需要实际运行时，把本文件复制到仓库根目录的 .github/workflows/。
+name: Build and Test
+
+on:
+  push:
+    branches: [ master ]
+    paths:
+      - "学习笔记/工程构建/cmake/06_04_cmake/**"
+      - ".github/workflows/cmake-ci.yml"
+  pull_request:
+    branches: [ master ]
+    paths:
+      - "学习笔记/工程构建/cmake/06_04_cmake/**"
+      - ".github/workflows/cmake-ci.yml"
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: "学习笔记/工程构建/cmake/06_04_cmake"
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Show toolchain versions
+        run: |
+          cmake --version
+          c++ --version
+          python3 --version
+
+      - name: Configure
+        run: cmake -B build -S . -DIMAGELITE_BUILD_TESTS=ON
+
+      - name: Build
+        run: cmake --build build
+
+      - name: Run Tests
+        run: ctest --test-dir build --output-on-failure
+
+      - name: Run
+        run: cmake --build build --target run
