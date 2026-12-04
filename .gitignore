@@ -29,6 +29,7 @@ ut/
 !*.json
 !*.yml
 !*.yaml
+!*.py
 !*.md
 !.clang-format
 !.clang-tidy

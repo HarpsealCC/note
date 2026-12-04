@@ -41,6 +41,3 @@ jobs:
 
       - name: Run Tests
         run: ctest --test-dir build --output-on-failure
-
-      - name: Run
-        run: cmake --build build --target run
