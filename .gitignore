@@ -27,6 +27,8 @@ ut/
 !*.txt
 # 可能有一些vscode的配置文件
 !*.json
+!*.yml
+!*.yaml
 !*.md
 !.clang-format
 !.clang-tidy
