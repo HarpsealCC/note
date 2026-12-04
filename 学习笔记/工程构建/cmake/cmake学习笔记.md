@@ -2604,3 +2604,68 @@ set_tests_properties(FiltersTests PROPERTIES
 **工程见[06_04_cmake](./06_04_cmake)**
 
 添加`.github/workflows/cmake-ci.yml`文件能在github上的ci跑
+
+#### 文件位置
+
+GitHub 只会读取**仓库根目录** `.github/workflows/` 下的 YAML；放在子目录（比如 `06_04_cmake/.github/workflows/`）不会被执行。本工程里保留的那份是示例，实际使用时复制到仓库根目录。
+
+#### YAML 内容说明
+
+```yaml
+name: Build and Test            # Actions 页面显示的工作流名称
+
+on:
+  push:
+    branches: [ master ]        # 本仓库默认分支是 master；写 main 不会触发
+    paths:                      # 只有这些路径变化时才触发
+      - "学习笔记/工程构建/cmake/06_04_cmake/**"
+      - ".github/workflows/cmake-ci.yml"
+  pull_request:
+    branches: [ master ]
+    paths:
+      - "学习笔记/工程构建/cmake/06_04_cmake/**"
+      - ".github/workflows/cmake-ci.yml"
+  workflow_dispatch:            # 支持在 Actions 页面手动运行
+
+jobs:
+  build:
+    runs-on: ubuntu-latest      # 使用 GitHub 托管的 Ubuntu 环境
+
+    defaults:
+      run:
+        working-directory: "学习笔记/工程构建/cmake/06_04_cmake"
+        # 关键：工程不在仓库根目录，所有 run 步骤都在这个目录下执行
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4       # 拉取仓库代码
+
+      - name: Show toolchain versions
+        run: |
+          cmake --version
+          c++ --version
+          python3 --version
+        # 打印环境版本，方便排查问题，不是必须
+
+      - name: Configure
+        run: cmake -B build -S . -DIMAGELITE_BUILD_TESTS=ON
+        # 不指定 CMAKE_BUILD_TYPE 时，工程按 06_02 的逻辑默认 Release
+
+      - name: Build
+        run: cmake --build build
+
+      - name: Run Tests
+        run: ctest --test-dir build --output-on-failure
+```
+
+#### 注意事项
+
+- `branches` 必须和仓库默认分支一致（当前是 `master`）。
+- 必须设置 `working-directory`，否则 `cmake -B build` 会在仓库根目录找不到 `CMakeLists.txt`。
+- 不需要 `apt install libgtest-dev`：测试里的 GoogleTest 由 `FetchContent` 下载。
+- 不需要 `apt install cmake`：Runner 自带 CMake；apt 源里的版本可能低于 3.24，反而会让 `DOWNLOAD_EXTRACT_TIMESTAMP` 报错。
+- `paths` 让 workflow 只在 06_04 或 workflow 本身变化时触发；`workflow_dispatch` 支持手动运行。
+- 第一次跑 CI 时遇到过：`scripts/generate_formats.py` 没有被提交，报错
+  `can't open file '.../scripts/generate_formats.py'`。原因是根 `.gitignore` 白名单没有放行 `*.py`；加上 `!*.py` 并提交脚本即可。
+- 如果 workflow 里保留 `Run` 步骤，还需要提交 `sample_images/input.jpg`（`.gitignore` 加 `!*.jpg`），否则运行时找不到输入图片。
+- 验证通过后，根目录的 workflow 已删除，工程目录下只保留示例文件。
