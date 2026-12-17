@@ -25,6 +25,23 @@ void deduce(const char* name, T&&) {
               << (std::is_const_v<std::remove_reference_t<T>> ? " (const)" : "") << '\n';
 }
 
+// ---------- 5. 完美转发 ----------
+void target(int&) { std::cout << "target(int&)\n"; }
+void target(const int&) { std::cout << "target(const int&)\n"; }
+void target(int&&) { std::cout << "target(int&&)\n"; }
+
+template <typename T>
+void relay(T&& arg) {
+    std::cout << "relay -> ";
+    target(std::forward<T>(arg));  // 保持实参的值类别
+}
+
+template <typename T>
+void relay_bad(T&& arg) {
+    std::cout << "relay_bad -> ";
+    target(arg);  // arg 有名字，永远是 lvalue，右值信息丢失
+}
+
 // ---------- 4. 一个最小 Buffer 观察移动构造函数 ----------
 struct Buffer {
     int* data = nullptr;
@@ -83,7 +100,14 @@ int main() {
     deduce("42 (prvalue)", 42);           // T = int
     deduce("std::move(a)", std::move(a));  // T = int
 
-    std::cout << "\n===== 5. 拷贝 vs 移动 =====\n";
+    std::cout << "\n===== 5. 完美转发 =====\n";
+    relay(a);              // T = int&      -> target(int&)
+    relay(ca);             // T = const int& -> target(const int&)
+    relay(42);             // T = int       -> target(int&&)
+    relay(std::move(a));   // T = int       -> target(int&&)
+    relay_bad(42);         // 未 forward：arg 是 lvalue -> target(int&)
+
+    std::cout << "\n===== 6. 拷贝 vs 移动 =====\n";
     Buffer b1(5);
     std::cout << "Buffer b2 = b1;\n";
     Buffer b2 = b1;                            // 拷贝构造
