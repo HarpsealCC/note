@@ -40,7 +40,7 @@ C++11 之后分为三种：
 - 程序员不能“定义”新的值类别（lvalue/xvalue/prvalue 是语言标准规定的），但**可以通过 `std::move` / `static_cast<T&&>` 把一个左值表达式转成 xvalue 表达式**，表达“我不再需要它的原值，允许把资源搬走”。
 - `std::move` 本身既不移动也不销毁对象，它只是类型转换；真正搬资源的是随后被选中的移动构造/移动赋值。对 `int` 这类标量，`std::move(i)` 之后依然只是拷贝（没有可偷的资源）。
 - 被 move 后的对象仍然存在，处于 **valid but unspecified state**：可以析构、重新赋值，但不应依赖它原来的值（除非类型有明确约定）。
-- xvalue 不一定来自 `std::move`：返回 `T&&` 的函数调用、访问右值对象的非静态成员、对右值容器做 `operator[]` 等也会产生 xvalue；反过来，prvalue 在绑定引用/访问成员等场景会被“物化”成临时对象，此时具体对象以 xvalue 形式被使用。
+- xvalue 不一定来自 `std::move`：返回 `T&&` 的函数调用(比如std::move，std::forward)、访问右值对象的非静态成员、对右值容器做 `operator[]` 等也会产生 xvalue；反过来，prvalue 在绑定引用/访问成员等场景会被“物化”成临时对象，此时具体对象以 xvalue 形式被使用。
 
 ## 2. `std::move` 与 `std::forward`
 
@@ -61,10 +61,6 @@ static_assert(std::is_same_v<std::remove_reference_t<int>, int>);               
 // std::remove_reference<int&>::type 与上面 remove_reference_t<int&> 相同，都是 int
 ```
 
-在本节里的两个用途：
-
-1. **`std::move`**：`std::move(x)` 形参是万能引用 `T&&`，传左值 `int a` 时 `T = int&`。如果直接写 `static_cast<T&&>` 会折叠回 `int&`，还是左值；先 `remove_reference_t<T>` 得到 `int`，再 `&&` 得到 `int&&`，才能无条件转成 xvalue。
-2. **`std::forward`**：`remove_reference_t<T>&` 把 `T`（可能是 `U&` 或 `U`）统一规范化成 `U&`，作为普通左值引用参数可以绑定 `arg` 这个左值表达式；返回值再用 `static_cast<T&&>` 靠引用折叠还原左右值。
 
 > 注意：`remove_reference` 只去引用，不去 `const`/`volatile`。需要同时去 cv 时用 `std::remove_cvref_t<T>`（C++20）。
 
