@@ -1,6 +1,5 @@
 # 02 智能指针
 
-> RAII（资源获取即初始化）概念单独学习，见 [`../../RAII/readme.md`](../../RAII/readme.md)。本模块只聚焦智能指针本身：`unique_ptr`、`shared_ptr`、`weak_ptr`。前提概念（值类别/`std::move`）见 `../01_值类别与右值引用/`。
 
 ## 1. `unique_ptr`：独占所有权
 - 独占拥有对象，**不能拷贝，只能移动**（`std::move`）
@@ -129,28 +128,53 @@ std::shared_ptr<int> elem(owner, &(*owner)[0]);  // 指向首元素，owner 生�
 ## 3. `weak_ptr`：不拥有对象的观察者
 
 - 从 `shared_ptr` 构造，**不增加强引用计数**（只增加弱引用计数）
-- 不拥有对象，不能直接解引用，必须 `lock()` 升级成 `shared_ptr`（对象已销毁则返回空）
-- `expired()` 判断对象是否已销毁
+- 不拥有对象，**不能解引用**（没有 `operator*` / `operator->` / `get()`），必须 `lock()` 升级成 `shared_ptr`
+- 对象销毁后 `weak_ptr` 仍然存在（控制块要等弱引用也为 0 才释放），但已经无法访问对象
+
+### 常用 API
+
+| API | 说明 |
+| --- | --- |
+| `std::weak_ptr<T> wp;` | 构造空 `weak_ptr`，`expired()==true` |
+| `std::weak_ptr<T> wp(sp);` / `wp = sp;` | 从 `shared_ptr` 构造/赋值，不增加强引用计数 |
+| `std::weak_ptr<T> wp2(wp);` / `wp2 = wp;` | 拷贝，增加弱引用计数，不影响强引用计数 |
+| `wp.lock()` | 尝试提升为 `shared_ptr<T>`；对象已销毁返回空 `shared_ptr` |
+| `wp.expired()` | 对象是否已销毁（等价于 `use_count()==0`） |
+| `wp.use_count()` | 返回强引用计数（多线程下只是近似值；不要用它判断能否安全访问） |
+| `wp.reset()` | 释放弱引用并置空 |
+| `wp.swap(other)` | 交换两个 `weak_ptr` |
+| `wp.owner_before(other)` | 按控制块排序（可作 `set/map` 的 key，配合 `std::owner_less`） |
+| 派生类 → 基类转换 | `weak_ptr<Base> wb = weak_ptr<Derived>`（与 `shared_ptr` 一致的转换构造） |
 
 ```cpp
-std::weak_ptr<Resource> wp = sp;
-if (auto locked = wp.lock()) {
-    // 对象还活着，locked 期间保活
+std::weak_ptr<Resource> wp = sp;   // 不增加强引用计数
+if (auto locked = wp.lock()) {     // locked 是 shared_ptr<Resource>
+    // 对象还活着，locked 存在期间保活
+} else {
+    // 对象已销毁
 }
+wp.reset();                        // 放弃观察
 ```
 
-用途：
-1. **打破循环引用**（`shared_ptr` 的经典坑）：双向链表/父子节点/观察者里一方用 `weak_ptr`
-2. 观察者/回调安全访问：对象可能已经销毁，`lock()` 失败就跳过
-3. 缓存：存 `weak_ptr` 不延长对象寿命
+**`lock()` vs `expired()`**：单线程里两者都能判断对象是否存活；多线程下不要先 `expired()` 再 `lock()`（两次检查之间对象可能被别的线程销毁）。正确做法是直接 `lock()`，检查返回的 `shared_ptr` 是否为空，并在其生命周期内使用。
+
+### 使用场景
+
+1. **打破循环引用**：双向链表/父子节点/观察者里一方用 `weak_ptr`（见 `example.cpp`）
+2. **观察者 / 回调安全访问**：对象可能已销毁，`lock()` 失败就跳过，不强行续命
+3. **缓存**：缓存存 `weak_ptr`，不延长对象寿命；`lock()` 失败则重新创建
 4. `enable_shared_from_this` 内部就是靠 `weak_ptr` 实现
+
+### 示例
+
+完整可运行示例见 [`weak_ptr_example.cpp`](weak_ptr_example.cpp)
 
 ## 4. `enable_shared_from_this`
 
 > 源码级剖析（SFINAE、ADL、隐藏友元、访问检查、精简复刻）：[`enable_shared_from_this源码剖析.md`](enable_shared_from_this源码剖析.md)
 > 实战示例（cppreference 风格 `Good`/`Best`/`Bad` 对照）：[`enable_shared_from_this_example.cpp`](enable_shared_from_this_example.cpp)
 
-**问题场景**：对象被 `shared_ptr` 管理，成员函数里需要把“指向自己的 `shared_ptr`”交给异步回调/线程池/socket 回调，以延长对象生命周期：
+**问题场景**：对象被 `shared_ptr` 管理，成员函数里需要把“指向自己的 `shared_ptr`”交给异步回调/线程池/socket 回调，以延长对象生命周期，如果调用方本身就持有shared_ptr，直接传过去或者lambda捕获就行：
 
 ```cpp
 class Session : public std::enable_shared_from_this<Session> {
@@ -215,6 +239,7 @@ class SimpleSharedPtr {
 
 ```bash
 g++ -std=c++20 -Wall -Wextra -g example.cpp -o example && ./example
+g++ -std=c++20 -Wall -Wextra -g weak_ptr_example.cpp -o weak_ptr_example && ./weak_ptr_example
 g++ -std=c++20 -Wall -Wextra -g simple_shared_ptr.cpp -o simple_shared_ptr && ./simple_shared_ptr
 g++ -std=c++20 -Wall -Wextra -g enable_shared_from_this_example.cpp -o enable_shared_from_this_example && ./enable_shared_from_this_example
 # 用 ASan 观察 Bad 的 double free 调用栈：
