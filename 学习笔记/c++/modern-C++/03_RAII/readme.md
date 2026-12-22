@@ -1,6 +1,6 @@
-# RAII（资源获取即初始化）
+# 03 RAII（资源获取即初始化）
 
-> 独立学习模块。RAII 是 C++ 最核心的资源管理惯用法；智能指针是 RAII 在“堆内存”上的应用，见 [`../modern-C++/02_智能指针/`](../modern-C++/02_智能指针/readme.md)。
+> 独立学习模块。RAII 是 C++ 最核心的资源管理惯用法；智能指针是 RAII 在“堆内存”上的应用，见 [`./2_智能指针/`](../02_智能指针/readme.md)。
 
 ## 1. 核心思想
 
@@ -70,19 +70,44 @@ template <class F>
 class ScopeExit {
 public:
     explicit ScopeExit(F f) : f_(std::move(f)) {}
-    ~ScopeExit() { f_(); }
+    ~ScopeExit() { if (active_) f_(); }
     ScopeExit(const ScopeExit&) = delete;
     ScopeExit& operator=(const ScopeExit&) = delete;
+    void dismiss() noexcept { active_ = false; }  // 成功时取消执行
 private:
     F f_;
+    bool active_ = true;
 };
+```
 
-// 用法：函数返回/异常时自动执行清理
-{
-    ScopeExit cleanup([&] { rollback(); });
-    // ... 可能失败的操作
+### “函数失败时自动回滚”是怎么实现的
+
+靠的是**异常栈展开时的析构顺序** + **局部对象逆序析构**：
+
+```cpp
+void do_work(bool fail) {
+    Connection conn;
+    conn.open_conn();                          // 1. 先获取资源
+
+    ScopeExit rollback([&] { conn.rollback(); });  // 2. 资源获取成功后再注册 guard
+
+    if (fail) throw std::runtime_error("fail");    // 3a. 失败：栈展开
+    conn.commit();                                 // 3b. 成功：提交并取消回滚
+    rollback.dismiss();
 }
 ```
+
+- **失败路径**：抛出异常 → 栈展开，局部对象按构造的逆序析构 → `rollback` 先析构并执行 `conn.rollback()` → 然后 `conn` 析构关闭连接
+- **成功路径**：调用 `conn.commit()` 和 `rollback.dismiss()`，guard 析构时不再执行回滚，随后 `conn` 正常关闭
+- 如果失败不用异常而是返回错误码，可以在每个错误分支 `return` 前调用 `rollback()`，但 scope guard 在异常场景下才真正“自动”；也可以用 `std::uncaught_exceptions()` 写一个“只在异常时执行”的 `ScopeFail`（C++17），就不需要 `dismiss()` 了
+- 更简单的演示写法是在 lambda 里加 `if (fail)` 判断（见 `example.cpp` 早期版本），但实际工程里应由“是否抛异常/是否调用 commit+dismiss”来决定，而不是传一个 bool
+
+### 为什么 `Connection` 和 `ScopeExit` 分开写
+
+- `Connection` 是**资源 RAII**：负责连接的生命周期，析构时无条件关闭连接
+- `ScopeExit` 是**通用清理 guard**：负责业务层的“失败补偿动作”（这里是回滚），可以绑定任意 lambda，不用为每种清理动作都写一个类
+- 注意**声明顺序**：必须先 `conn.open_conn()`，再声明 `ScopeExit`。因为局部对象逆序析构，guard 必须在 `conn` 之后构造，才能保证失败时先回滚、再关闭连接；如果把 `ScopeExit` 写在 `conn` 前面，析构时会先关闭连接，guard 再访问已销毁的 `conn`，就是悬空引用/UB
+- 如果获取资源本身就失败：`Connection` 构造/open 抛异常，此时 guard 还没注册，没有需要回滚的东西，异常直接向上传播即可
 
 工程用途：事务回滚、自动解锁、临时文件清理、性能计时打点、恢复全局状态。
 

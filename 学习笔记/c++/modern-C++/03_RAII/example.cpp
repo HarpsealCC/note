@@ -43,16 +43,20 @@ public:
     int get() const noexcept { return fd_; }
 };
 
-// 2. scope guard：离开作用域自动执行清理
+// 2. scope guard：离开作用域自动执行清理；dismiss() 可在成功路径取消
 template <class F>
 class ScopeExit {
     F f_;
+    bool active_ = true;
 
 public:
     explicit ScopeExit(F f) : f_(std::move(f)) {}
-    ~ScopeExit() { f_(); }
+    ~ScopeExit() {
+        if (active_) f_();
+    }
     ScopeExit(const ScopeExit&) = delete;
     ScopeExit& operator=(const ScopeExit&) = delete;
+    void dismiss() noexcept { active_ = false; }
 };
 
 struct Connection {
@@ -61,6 +65,7 @@ struct Connection {
         open = true;
         std::cout << "  [Conn] open\n";
     }
+    void commit() { std::cout << "  [Conn] commit\n"; }
     void rollback() {
         open = false;
         std::cout << "  [Conn] rollback\n";
@@ -72,17 +77,18 @@ struct Connection {
 
 void do_work(bool fail) {
     Connection conn;
-    conn.open_conn();
+    conn.open_conn();  // 先获取资源
 
-    ScopeExit rollback([&] {
-        if (fail) conn.rollback();
-    });
+    // 资源获取成功后再注册 guard：逆序析构保证失败时先 rollback 再关闭 conn
+    ScopeExit rollback([&] { conn.rollback(); });
 
     if (fail) {
         std::cout << "  操作失败，即将抛出异常...\n";
         throw std::runtime_error("work failed");
     }
     std::cout << "  操作成功\n";
+    conn.commit();
+    rollback.dismiss();  // 成功路径取消回滚
 }
 
 int main() {
