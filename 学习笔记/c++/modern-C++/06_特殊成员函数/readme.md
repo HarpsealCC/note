@@ -38,9 +38,43 @@ public:
 | 用户声明的成员 | 影响 |
 | --- | --- |
 | 任意构造函数（含拷贝/移动构造） | 不再隐式生成默认构造函数 |
-| 拷贝构造、拷贝赋值、移动构造、移动赋值、析构 中任意一个 | 不再隐式生成移动构造和移动赋值（会退回复制，除非显式 `= default`） |
+| 拷贝构造、拷贝赋值、移动构造、移动赋值、析构 中任意一个（含 `= delete`、`= default` 写法） | 不再隐式生成移动构造和移动赋值（会退回复制，除非显式 `= default`） |
 | 移动构造或移动赋值 | 隐式拷贝构造/拷贝赋值被定义为 **deleted**（防止意外浅拷贝） |
 | 拷贝构造、拷贝赋值或析构 | 隐式拷贝构造/拷贝赋值被弃用（deprecated）；建议显式写出来 |
+
+**关键：`= delete` 和 `= default` 都算“用户声明”**，只要类里有这条声明，就会影响隐式生成。
+
+#### 常见误区：delete 拷贝 / 析构 `= default` 会让移动一起消失
+
+1. **删除拷贝构造/拷贝赋值但没写移动**：
+
+   ```cpp
+   struct A {
+       A() = default;
+       A(const A&) = delete;
+       A& operator=(const A&) = delete;
+       // 没写移动构造/移动赋值
+   };
+   ```
+   用户声明了拷贝操作 → 隐式移动构造/移动赋值**不会被生成**；而拷贝又被删除 → `A` **既不能拷贝也不能移动**（`is_copy_constructible`、`is_move_constructible`、`is_move_assignable` 都是 false）。想要 move-only，必须显式写：
+   ```cpp
+   A(A&&) noexcept = default;
+   A& operator=(A&&) noexcept = default;
+   ```
+
+2. **析构函数写成 `~A() = default;`（甚至 `~A() {}`）**：
+
+   ```cpp
+   struct B {
+       B() = default;
+       B(const B&) = default;
+       B& operator=(const B&) = default;
+       ~B() = default;   // 用户声明析构，哪怕 = default，也抑制隐式移动
+   };
+   ```
+   隐式移动构造/移动赋值不会生成；用右值初始化/赋值时**回退到拷贝构造/拷贝赋值**。注意此时 `std::is_move_constructible<B>::value` 仍然可能是 `true`（因为 `const B&` 拷贝构造能绑定右值），但它底层调用的是拷贝而不是移动；可以观察构造打印或看“移动构造是否是 `noexcept`”来判断（没有隐式移动时可能不是 nothrow move）。修复：显式 `B(B&&) noexcept = default; B& operator=(B&&) noexcept = default;`（或者遵循 Rule of 0，不手写析构/拷贝）。
+
+3. **反过来**：显式声明了移动构造/移动赋值后，隐式拷贝构造/拷贝赋值会被定义为 deleted；如果还需要拷贝，要显式 `B(const B&) = default; B& operator=(const B&) = default;`（前提是成员都可拷贝）。
 
 其他导致特殊成员被删除的情况：
 - 有 `const` 成员或引用成员 → 拷贝/移动赋值被删除（无法重新绑定/赋值）
@@ -154,14 +188,83 @@ struct Point {
 - 没有在构造函数初始化列表中显式初始化的成员会用默认成员初始化器
 - 引用成员和 const 成员必须初始化
 
-## 9. 编译运行
+## 9. 特殊用法：限制对象创建位置（仅堆上 / 仅栈上）
+
+### 9.1 不在栈上创建：HeapOnly
+
+核心思路：**让析构函数在类外不可访问**，栈对象离开作用域时必须调用析构函数 → 编译失败；配合私有构造函数 + 静态工厂。
+
+```cpp
+class HeapOnly {
+public:
+    static HeapOnly* create() {
+        return new HeapOnly();        // 类内可以访问私有构造/析构
+    }
+    void destroy() {
+        delete this;                  // 类内可以访问私有析构
+    }
+    static std::unique_ptr<HeapOnly, void (*)(HeapOnly*)> create_unique() {
+        return std::unique_ptr<HeapOnly, void (*)(HeapOnly*)>(
+            new HeapOnly(), [](HeapOnly* p) { delete p; });  // 成员函数内的 lambda 可访问私有析构
+    }
+
+private:
+    HeapOnly() = default;
+    ~HeapOnly() = default;            // 私有析构：类外不能栈对象 / 不能直接 delete
+};
+```
+
+- `HeapOnly h;` → 编译错误（析构函数私有）
+- `new HeapOnly` 类外也不行（构造函数私有），只能走 `create()`
+- `delete p;` → 编译错误，必须 `p->destroy()` 或用带自定义 deleter 的 `unique_ptr`
+- `std::make_unique<HeapOnly>()` 也编不过（需要访问构造函数），所以用 `create_unique()`
+
+### 9.2 删除析构函数 `~T() = delete` 能吗？
+
+能阻止栈对象，但**副作用更大**：
+
+```cpp
+struct DeletedDtor {
+    DeletedDtor() = default;
+    ~DeletedDtor() = delete;
+};
+// DeletedDtor d;                  // 编译错误：析构函数被删除
+// DeletedDtor* p = new DeletedDtor();  // 可以 new（构造函数没删）
+// delete p;                       // 编译错误：无法执行 delete（析构函数被删除）
+```
+
+- 析构函数被删除后，对象**无法正常销毁**：不能 `delete`、不能作为自动/静态/成员对象（这些场景都需要析构）
+- 只适合“故意永不析构”的特殊对象（如某些全局单例/裸内存放置对象），一般**不推荐**用 `~T() = delete` 实现 HeapOnly；用私有/受保护析构 + 工厂更可控
+- 也不能通过继承/放置 new 完全封死所有创建路径，这只是 API 层面的约束
+
+### 9.3 反过来：只能栈上创建（禁止 `new`）
+
+删除类专属的 `operator new` / `operator new[]`：
+
+```cpp
+struct StackOnly {
+    StackOnly() = default;
+    static void* operator new(std::size_t) = delete;
+    static void* operator new[](std::size_t) = delete;
+};
+
+StackOnly s;                    // OK，栈对象
+// StackOnly* p = new StackOnly(); // 编译错误：operator new 被删除
+// std::vector<StackOnly> v(10);   // 也可能编不过（容器用 operator new）
+```
+
+- 这个限制只针对普通的 `new` 表达式；placement new / 全局 `::new` 仍可能绕过，不是安全边界
+- 常用于禁止堆分配的小型值类型/工具类
+
+## 10. 编译运行
 
 ```bash
 g++ -std=c++14 -Wall -Wextra -g example_rule_of_five.cpp -o example_rule_of_five && ./example_rule_of_five
 g++ -std=c++14 -Wall -Wextra -g example_default_delete.cpp -o example_default_delete && ./example_default_delete
+g++ -std=c++14 -Wall -Wextra -g example_creation_restriction.cpp -o example_creation_restriction && ./example_creation_restriction
 ```
 
-## 10. 自测
+## 11. 自测
 
 1. 六个特殊成员函数分别是什么？各自的默认实现做什么？
 2. 声明了析构函数后，移动构造还会隐式生成吗？怎么恢复？不恢复会有什么性能影响？
@@ -171,3 +274,5 @@ g++ -std=c++14 -Wall -Wextra -g example_default_delete.cpp -o example_default_de
 6. 默认生成的移动构造对裸指针成员做了什么？为什么会有 double free 风险？
 7. `= delete` 和把拷贝构造函数放 private 不实现，有什么区别？
 8. 多继承/多态基类为什么需要虚析构？
+9. 如何实现“只能在堆上创建”的对象？为什么 `~T() = delete` 不推荐？私有析构函数怎么配合工厂/自定义 deleter？
+10. 如何禁止 `new` 但允许栈对象？这种限制是绝对的吗？

@@ -62,6 +62,39 @@ struct Derived : Base {
     void who() const override { std::cout << "  Derived p=" << *p << '\n'; }
 };
 
+// 删除拷贝构造/拷贝赋值且未声明移动：
+// 用户声明拷贝操作会抑制隐式移动 -> 既不能拷贝也不能移动
+struct DeletedCopyNoMove {
+    DeletedCopyNoMove() = default;
+    DeletedCopyNoMove(const DeletedCopyNoMove&) = delete;
+    DeletedCopyNoMove& operator=(const DeletedCopyNoMove&) = delete;
+};
+static_assert(!std::is_copy_constructible<DeletedCopyNoMove>::value, "copy deleted");
+static_assert(!std::is_move_constructible<DeletedCopyNoMove>::value, "move also suppressed");
+static_assert(!std::is_move_assignable<DeletedCopyNoMove>::value, "move assign also suppressed");
+
+// 析构写成 = default 也是用户声明析构 -> 抑制隐式移动
+// 右值初始化会回退到拷贝构造（而不是移动构造）
+struct DefaultedDtorNoMove {
+    int value = 0;
+
+    DefaultedDtorNoMove() = default;
+    DefaultedDtorNoMove(const DefaultedDtorNoMove& other) noexcept(false) : value(other.value) {
+        std::cout << "  [DefaultedDtorNoMove copy ctor]\n";
+    }
+    DefaultedDtorNoMove& operator=(const DefaultedDtorNoMove& other) noexcept(false) {
+        value = other.value;
+        return *this;
+    }
+    ~DefaultedDtorNoMove() = default;  // 用户声明析构（即使 = default）抑制隐式移动
+};
+// 没有隐式移动构造：is_nothrow_move_constructible 为 false；
+// 但右值仍可通过拷贝构造构造（is_move_constructible 为 true，实际走拷贝）
+static_assert(!std::is_nothrow_move_constructible<DefaultedDtorNoMove>::value,
+              "no implicit move ctor");
+static_assert(std::is_move_constructible<DefaultedDtorNoMove>::value,
+              "copy fallback still constructible from rvalue");
+
 int main() {
     std::cout << "===== 1. = delete：不可拷贝、可移动 =====\n";
     static_assert(!std::is_copy_constructible<Resource>::value, "Resource should not be copyable");
@@ -91,6 +124,20 @@ int main() {
     std::cout << "\n===== 4. 通过基类指针析构（虚析构）=====\n";
     std::unique_ptr<Base> bp = std::make_unique<Derived>();
     bp->who();  // 离开作用域通过 Base* 正确析构 Derived（虚析构）
+
+    std::cout << "\n===== 5. delete 拷贝且未声明移动：移动也被抑制 =====\n";
+    std::cout << "  DeletedCopyNoMove: copy_constructible="
+              << std::is_copy_constructible<DeletedCopyNoMove>::value
+              << ", move_constructible="
+              << std::is_move_constructible<DeletedCopyNoMove>::value
+              << ", move_assignable="
+              << std::is_move_assignable<DeletedCopyNoMove>::value << '\n';
+
+    std::cout << "\n===== 6. ~T() = default 抑制隐式移动：右值回退拷贝 =====\n";
+    DefaultedDtorNoMove x1;
+    x1.value = 7;
+    DefaultedDtorNoMove x2 = std::move(x1);  // 实际调用拷贝构造
+    std::cout << "  x2.value = " << x2.value << " (via copy ctor)\n";
 
     return 0;
 }
