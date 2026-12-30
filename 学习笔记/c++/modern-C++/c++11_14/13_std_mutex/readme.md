@@ -1,5 +1,7 @@
 # 13 std::mutex（C++11 / C++14）
 
+> TODO(impl): 理解 glibc/libstdc++ `pthread_mutex` 与 futex 实现细节（normal/adaptive/elision/robust、等待队列与唤醒；已有 `mutex原理.md` 可继续深入）
+
 > 互斥量用于保护共享数据、避免 data race。本章讲互斥量家族、RAII 锁管理（`lock_guard`/`unique_lock`）、死锁避免、`condition_variable` 条件变量、`call_once` 和读写锁；`future`/`promise`/`async` 放到后续 `并发/` 模块。
 
 ## 1. 为什么需要互斥量

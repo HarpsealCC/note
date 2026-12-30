@@ -1,5 +1,7 @@
 # 17 类型萃取与 SFINAE（C++11 / C++14）
 
+> TODO(impl): 理解 libstdc++ `type_traits`/`enable_if` 实现、SFINAE 替换失败与重载决议的内部机制，以及 C++20 concepts 如何取代 SFINAE
+
 > 类型萃取（type traits）在编译期查询/变换类型；SFINAE 是在编译期根据表达式/类型是否合法来启用或禁用重载。二者是标准库实现、`enable_shared_from_this` 源码、模板库（muduo/folly/stl）读源码的基本功。
 > 配套阅读：已有笔记 [`../../c++_template/traits/`](../../c++_template/traits/)（`isvalid.hpp`、`hasmember.hpp`、`hastype.hpp`、`hasplus.hpp`、`hasbegin.hpp`、`decay.hpp`、`ifthenelse.hpp` 等）和 [`../../c++_template/utils/`](../../c++_template/utils/)（`traits1.cpp`、`traits2.cpp`、`isconstructible.cpp`）。
 

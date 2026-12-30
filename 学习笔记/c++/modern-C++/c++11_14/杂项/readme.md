@@ -1,4 +1,6 @@
-# 16 杂项（C++11 / C++14 零散特性）
+# 杂项（C++11 / C++14 零散特性）
+
+> TODO(impl): 理解 `auto` 推导、range-for 脱糖、`enum class` 布局与 `override`/`final` 的 vtable/编译器检查实现
 
 > 收尾章节：`auto`、`nullptr`、range-based for、`using` 类型别名、`enum class`、`override`/`final`、C++14 数字字面量等零散但常用的特性。  
 > 已被前面章节覆盖的不再重复：`= default` / `= delete` 见 [`../06_特殊成员函数/readme.md`](../06_特殊成员函数/readme.md)，`noexcept` 见 [`../08_移动语义与noexcept/readme.md`](../08_移动语义与noexcept/readme.md)。

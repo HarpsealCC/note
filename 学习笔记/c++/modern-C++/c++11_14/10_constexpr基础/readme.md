@@ -1,5 +1,7 @@
 # 10 constexpr 基础（C++11 / C++14）
 
+> TODO(impl): 理解编译器常量求值器（constexpr evaluator）、constexpr 函数的编译期/运行期双路径与 C++14 放宽的实现
+
 > `constexpr` 的核心是**编译期求值**：让变量、函数、构造函数在编译期算出结果。本章只讲 C++11/14 的基础用法及两版之间的放宽；`if constexpr`、`consteval` 等留到 C++17 以后。
 
 ## 1. `constexpr` 是什么

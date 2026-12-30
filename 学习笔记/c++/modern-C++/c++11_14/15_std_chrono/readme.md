@@ -1,5 +1,7 @@
 # 15 std::chrono（C++11 / C++14）
 
+> TODO(impl): 理解 `steady_clock`/`system_clock` 的底层实现（`clock_gettime`/vDSO）、`duration_cast`/`ratio` 的编译期换算与时间点转换
+
 > 时间类型三件套：`duration`（时长）、`time_point`（时刻）、`clock`（时钟）。本章按“可直接复制使用”的代码块组织，重点覆盖秒/毫秒/微秒/纳秒计时、时间戳、sleep 与超时。
 
 ## 1. 三件套总览

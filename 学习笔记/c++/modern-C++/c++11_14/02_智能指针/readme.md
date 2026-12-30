@@ -1,5 +1,7 @@
 # 02 智能指针
 
+> TODO(impl): 理解 `shared_ptr` 控制块、强弱引用计数原子操作、`make_shared` 内存布局，以及 `unique_ptr` 零开销与自定义 deleter 类型擦除实现（libstdc++ `bits/shared_ptr_base.h`）
+
 
 ## 1. `unique_ptr`：独占所有权
 - 独占拥有对象，**不能拷贝，只能移动**（`std::move`）

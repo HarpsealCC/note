@@ -1,4 +1,7 @@
 # 18 std::future / std::promise / std::async
+
+> TODO(impl): 理解 `std::future` / `std::promise` / `std::async` / `packaged_task` 的底层实现（libstdc++ `<future>` 的共享状态、状态机、`async` 启动策略、future 析构阻塞源码）
+
 > 线程间传递结果、异常和异步任务的 C++11 标准库工具（`<future>`）。包括 `future`、`shared_future`、`promise`、`packaged_task`、`async`。  
 > 注意：这些都是 **C++11** 引入的；`future::then` 等链式接口未进入标准。
 

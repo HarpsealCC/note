@@ -1,5 +1,7 @@
 # 05 lambda（C++11 / C++14）
 
+> TODO(impl): 理解 lambda 闭包类型的编译器生成、捕获成员布局、无捕获 lambda 转函数指针，以及 `std::function` 类型擦除/SBO/堆分配实现（libstdc++ `bits/std_function.h`）
+
 > 当前阶段只讲 C++11 和 C++14 的 lambda。后续 C++17 的 `constexpr` lambda / `*this` 拷贝捕获、C++20 的模板 lambda 等留到第二阶段补充。
 
 ## 1. 基本语法与闭包本质

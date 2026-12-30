@@ -1,5 +1,7 @@
 # 09 列表初始化与 initializer_list（C++11 / C++14）
 
+> TODO(impl): 理解 `initializer_list` 背后 `const T[N]` 数组的生成与生命周期、重载决议中 initializer_list 构造优先级的实现
+
 > 本章包含两块内容：**列表初始化语法（`T x{a, b}`）**和**`std::initializer_list<T>` 类型**。两者经常一起用，也是常见坑的来源。
 
 ## 1. 列表初始化（brace initialization）

@@ -1,5 +1,7 @@
 # 11 decltype（C++11 / C++14）
 
+> TODO(impl): 理解 `decltype`/`decltype(auto)`/`declval` 在编译器类型系统中的实现、值类别编码与尾置返回类型推导
+
 > `decltype` 用来在编译期获取表达式类型，是 `auto`、尾置返回类型、模板返回类型推导、SFINAE/type traits 的基础工具。本章讲 C++11 的 `decltype` 规则与常见用法，以及 C++14 的 `decltype(auto)`。
 
 ## 1. 基本概念

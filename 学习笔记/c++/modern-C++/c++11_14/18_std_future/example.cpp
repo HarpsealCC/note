@@ -25,9 +25,8 @@ int main() {
         std::cout << "  wait_for(10ms) -> "
                   << (status == std::future_status::timeout ? "timeout" : "ready") << '\n';
 
-        int value = fut.get();  // 阻塞等待结果
-        std::cout << "  fut.get() = " << value
-                  << ", valid after get = " << fut.valid() << '\n';
+        int value = fut.get(); // 阻塞等待结果
+        std::cout << "  fut.get() = " << value << ", valid after get = " << fut.valid() << '\n';
         producer.join();
     }
 
@@ -36,8 +35,7 @@ int main() {
         std::promise<std::string> prom;
         std::future<std::string> fut = prom.get_future();
         std::thread t([&prom] {
-            prom.set_exception(std::make_exception_ptr(
-                std::runtime_error("boom from worker")));
+            prom.set_exception(std::make_exception_ptr(std::runtime_error("boom from worker")));
         });
         try {
             fut.get();
@@ -53,7 +51,7 @@ int main() {
         {
             std::promise<int> prom;
             fut = prom.get_future();
-        }  // prom 析构但未 set_value
+        } // prom 析构但未 set_value
         try {
             fut.get();
         } catch (const std::future_error& e) {
@@ -63,14 +61,11 @@ int main() {
 
     std::cout << "\n===== 4. std::async(launch::async) + 异常传播 =====\n";
     {
-        auto fut = std::async(std::launch::async, [] {
-            return 6 * 7;
-        });
+        auto fut = std::async(std::launch::async, [] { return 6 * 7; });
         std::cout << "  async result = " << fut.get() << '\n';
 
-        auto fail = std::async(std::launch::async, [] () -> int {
-            throw std::runtime_error("async error");
-        });
+        auto fail = std::async(std::launch::async,
+                               []() -> int { throw std::runtime_error("async error"); });
         try {
             fail.get();
         } catch (const std::exception& e) {
@@ -105,9 +100,9 @@ int main() {
             // fut 离开作用域析构时会等待任务结束
         }
         auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
-            std::chrono::steady_clock::now() - t0).count();
-        std::cout << "  scope with async future took ~" << elapsed
-                  << " ms (析构等待任务完成)\n";
+                           std::chrono::steady_clock::now() - t0)
+                           .count();
+        std::cout << "  scope with async future took ~" << elapsed << " ms (析构等待任务完成)\n";
     }
 
     std::cout << "\n===== 7. std::packaged_task =====\n";
@@ -115,7 +110,7 @@ int main() {
         std::packaged_task<int(int)> task([](int x) { return x * x; });
         std::future<int> fut = task.get_future();
 
-        std::thread worker(std::move(task), 9);  // packaged_task 只能 move
+        std::thread worker(std::move(task), 9); // packaged_task 只能 move
         std::cout << "  packaged_task result = " << fut.get() << '\n';
         worker.join();
     }

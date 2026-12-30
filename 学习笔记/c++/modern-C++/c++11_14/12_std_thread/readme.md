@@ -1,5 +1,7 @@
 # 12 std::thread（C++11 / C++14）
 
+> TODO(impl): 理解 `std::thread` 对 `pthread_create` 的封装、线程生命周期/join/detach、线程局部存储与线程内异常 terminate 机制
+
 > C++11 标准线程库的入口。本章讲线程创建、参数传递、生命周期管理、线程身份/工具和异常处理；共享数据竞争问题引向下一章 `std::mutex`。
 
 ## 1. 创建线程

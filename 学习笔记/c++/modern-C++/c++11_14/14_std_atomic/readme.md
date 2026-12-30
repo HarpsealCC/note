@@ -1,5 +1,7 @@
 # 14 std::atomic（C++11 / C++14）
 
+> TODO(impl): 理解 libstdc++ `std::atomic` 在 x86 上的实现（`lock` 前缀、memory_order 生成指令/fence）、`is_lock_free`、CAS/ABA 与对齐/伪共享
+
 > 原子操作用于对**单个变量**做无锁（或尽量无锁）的并发访问，避免 data race。本章讲 `std::atomic<T>` 的基本操作、CAS、`atomic_flag` 与自旋锁，以及 `memory_order` 的直观入门；深入内存模型放到后续 `并发/` 模块。
 
 ## 1. 为什么需要原子操作

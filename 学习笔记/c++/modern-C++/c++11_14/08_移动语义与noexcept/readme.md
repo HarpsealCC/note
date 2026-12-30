@@ -1,5 +1,7 @@
 # 08 移动语义与 noexcept（C++11 / C++14）
 
+> TODO(impl): 理解 `std::vector` 扩容与 `move_if_noexcept` 实现、`noexcept` 对异常表/代码生成的影响、`std::exchange` 实现
+
 > `01`/`03`/`06` 已经零散用过移动构造、`std::move`、`noexcept`。本章定位为**深入与查漏补缺**：什么时候移动不会真正发生、`std::exchange`/`std::swap`、拷贝省略（RVO/NRVO）、`noexcept` 与 `vector` 扩容。
 
 ## 1. 移动语义回顾
