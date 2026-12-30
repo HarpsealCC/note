@@ -2,7 +2,38 @@
 > 线程间传递结果、异常和异步任务的 C++11 标准库工具（`<future>`）。包括 `future`、`shared_future`、`promise`、`packaged_task`、`async`。  
 > 注意：这些都是 **C++11** 引入的；`future::then` 等链式接口未进入标准。
 
-## 1. 核心模型：共享状态（shared state）
+## 1. 什么是 `std::future`
+
+`std::future<T>` 是 C++11 `<future>` 提供的**异步结果句柄**（可以理解成“未来某个结果的提货凭证/取餐号”）：
+
+- 它**本身不执行任何任务**，只是一块“共享状态（shared state）”的只读访问入口
+- 生产者（`promise`、`packaged_task`、`std::async`）在某个时候把结果或异常写入共享状态；消费者拿着对应的 `future` 等待并取出结果
+- 典型过程：先拿到 `future`，任务在后台跑；需要结果时 `get()` 阻塞直到就绪并取走值（或者 `wait()` 只等不取）
+- **不可拷贝，只能移动**：`future` 代表对结果的一次性访问权；`get()` 只能调用一次，取完后 `valid() == false`
+- 如果生产者保存了异常，`get()` 会把异常**重新抛出**；生产者没写结果就销毁 → `broken_promise` 异常
+- 没有返回值的任务用 `std::future<void>`；需要多线程/多次读取同一结果用 `std::shared_future<T>`（可拷贝）
+- 得到 `future` 的常见来源：
+  - `std::promise<T>::get_future()`
+  - `std::packaged_task<R(Args...)>::get_future()`
+  - `std::async(...)` 的返回值
+  - `std::future::share()` 转成 `shared_future`
+
+```cpp
+std::future<int> fut = std::async(std::launch::async, [] { return 42; });
+// 此时任务可能在后台执行，结果还没好
+int v = fut.get();   // 阻塞等待结果就绪，取走 42（之后 fut.valid() == false）
+```
+
+`future` 提供的主要接口：
+
+| 接口 | 作用 |
+| --- | --- |
+| `get()` | 阻塞直到结果就绪，返回结果（值/void）；有异常则重抛；只能调用一次 |
+| `wait()` | 阻塞等待结果就绪，但不取结果 |
+| `wait_for(duration)` / `wait_until(time_point)` | 带超时等待，返回 `ready` / `timeout` / `deferred` |
+| `valid()` | 是否关联着有效的共享状态（`get()` 之后变 false） |
+
+### 核心模型：共享状态（shared state）
 
 `promise` / `packaged_task` / `async` 都会创建一个共享状态，一端写入结果或异常，另一端通过 `future` 读取：
 
@@ -73,19 +104,52 @@ int r = fut.get();   // 42
 
 ## 4. `std::packaged_task`：把可调用对象包装成任务
 
+**`packaged_task` 只负责“打包”任务和 future，它本身不创建线程、也不负责执行任务**：它把可调用对象和一块共享状态绑定在一起（`get_future()` 拿到对应的 `future`），**在哪里被调用（`task(args...)`），任务就在哪里执行**：
+
+- 调用线程里直接 `task(args...)` → 同步执行
+- `std::move(task)` 给 `std::thread` / `std::async` → 在异步线程执行
+- 放进线程池任务队列 → 由线程池工作线程调度执行
+
 ```cpp
 std::packaged_task<int(int)> task([](int x) { return x * x; });
-std::future<int> fut = task.get_future();
-
-std::thread t(std::move(task), 9);   // packaged_task 只能移动，调用 task(9) 执行
-int r = fut.get();                   // 81（异常也会传到 future）
-t.join();
+std::future<int> fut = task.get_future();   // 先拿 future，注意要在交出 task 之前拿
 ```
 
-- `packaged_task` 把“函数调用和 future 绑定”：调用 `task(args...)` 时执行函数并保存结果/异常
-- 可放到线程池任务队列里，由工作线程调用
+**三种执行方式：**
+
+```cpp
+// 1) 同步执行：当前线程直接调用 task
+{
+    std::packaged_task<int(int)> task([](int x) { return x * x; });
+    auto fut = task.get_future();
+    task(5);                         // 就在当前线程执行
+    std::cout << fut.get() << '\n';  // 25
+}
+
+// 2) 新线程异步执行
+{
+    std::packaged_task<int(int)> task([](int x) { return x * x; });
+    auto fut = task.get_future();
+    std::thread t(std::move(task), 9);  // packaged_task 只能 move
+    std::cout << fut.get() << '\n';     // 81（在 worker 线程执行）
+    t.join();
+}
+
+// 3) 线程池调度（把 packaged_task 放进任务队列，由工作线程取出来调用）
+//    队列里存 std::function<void()> 等可调用对象，包装时：
+//    auto task = std::make_shared<std::packaged_task<int(int)>>(fn);
+//    auto fut = task->get_future();
+//    pool.post([task] { (*task)(arg); });   // 工作线程里调用 *task(arg)
+//    auto result = fut.get();                // 调用方等待结果
+```
+
+要点：
+- `packaged_task` 构造后任务就绑定好了；**执行时机完全由你决定**（调用它才会执行，不调用就一直是待执行状态）
+- `get_future()` 必须在任务被移动/交出前调用；每个 packaged_task 只能 `get_future()` 一次
+- 调用 `task(args...)` 会执行函数并把返回值或异常存入共享状态；`future.get()` 拿结果/重抛异常
 - 只能移动不能拷贝；支持 `operator()`、`valid()`、`reset()`、`swap`
-- 未调用就被销毁 → broken_promise
+- 未调用就被销毁 → `broken_promise`，对应 `future.get()` 会抛 `std::future_error`
+- 正因为“打包后执行位置无关”，`packaged_task` 很适合作为**线程池任务**：任务队列只存打包好的可调用对象，由哪个线程执行都可以
 
 ## 5. `std::shared_future`：多线程共享结果
 
