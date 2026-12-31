@@ -11,20 +11,22 @@ struct is_pointer_like : std::false_type {};
 template <typename T>
 struct is_pointer_like<T*> : std::true_type {};
 
-static_assert(is_pointer_like<int>::value == false);
-static_assert(is_pointer_like<int*>::value == true);
+static_assert(!is_pointer_like<int>::value);
+static_assert(is_pointer_like<int*>::value);
 static_assert(std::is_same_v<is_pointer_like<int*>::type, std::true_type>);
 
 // ============================================================
 // 第 2 步：用标签类型做重载分发（tag dispatch）
 // ============================================================
 template <typename T>
-void show_impl(T value, std::true_type) {
+void show_impl(T value, std::true_type tag) {
+    (void)tag;
     std::cout << "  tag dispatch: pointer -> " << *value << '\n';
 }
 
 template <typename T>
-void show_impl(T value, std::false_type) {
+void show_impl(T value, std::false_type tag) {
+    (void)tag;
     std::cout << "  tag dispatch: value   -> " << value << '\n';
 }
 
